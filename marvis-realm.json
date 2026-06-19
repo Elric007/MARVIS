@@ -1,0 +1,95 @@
+{
+  "id": "marvis",
+  "realm": "marvis",
+  "enabled": true,
+  "roles": {
+    "realm": [
+      {
+        "name": "Admin",
+        "description": "Administrator Role"
+      },
+      {
+        "name": "Manager",
+        "description": "Manager Role"
+      },
+      {
+        "name": "Employee",
+        "description": "Employee Role"
+      }
+    ]
+  },
+  "clients": [
+    {
+      "clientId": "marvis-client",
+      "enabled": true,
+      "publicClient": true,
+      "redirectUris": [
+        "http://localhost/*",
+        "http://localhost:3000/*"
+      ],
+      "webOrigins": [
+        "*"
+      ],
+      "directAccessGrantsEnabled": true,
+      "standardFlowEnabled": true
+    }
+  ],
+  "users": [
+    {
+      "username": "admin",
+      "email": "admin@marvis.ai",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "System",
+      "lastName": "Admin",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "Password123!",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "Admin",
+        "Employee"
+      ]
+    },
+    {
+      "username": "manager",
+      "email": "manager@marvis.ai",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "Team",
+      "lastName": "Manager",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "Password123!",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "Manager",
+        "Employee"
+      ]
+    },
+    {
+      "username": "employee",
+      "email": "employee@marvis.ai",
+      "enabled": true,
+      "emailVerified": true,
+      "firstName": "Regular",
+      "lastName": "Employee",
+      "credentials": [
+        {
+          "type": "password",
+          "value": "Password123!",
+          "temporary": false
+        }
+      ],
+      "realmRoles": [
+        "Employee"
+      ]
+    }
+  ]
+}

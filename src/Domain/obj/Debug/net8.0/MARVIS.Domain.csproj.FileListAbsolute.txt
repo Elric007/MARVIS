@@ -1,0 +1,11 @@
+C:\Projects\MARVIS\src\Domain\bin\Debug\net8.0\MARVIS.Domain.deps.json
+C:\Projects\MARVIS\src\Domain\bin\Debug\net8.0\MARVIS.Domain.dll
+C:\Projects\MARVIS\src\Domain\bin\Debug\net8.0\MARVIS.Domain.pdb
+C:\Projects\MARVIS\src\Domain\obj\Debug\net8.0\MARVIS.Domain.GeneratedMSBuildEditorConfig.editorconfig
+C:\Projects\MARVIS\src\Domain\obj\Debug\net8.0\MARVIS.Domain.AssemblyInfoInputs.cache
+C:\Projects\MARVIS\src\Domain\obj\Debug\net8.0\MARVIS.Domain.AssemblyInfo.cs
+C:\Projects\MARVIS\src\Domain\obj\Debug\net8.0\MARVIS.Domain.csproj.CoreCompileInputs.cache
+C:\Projects\MARVIS\src\Domain\obj\Debug\net8.0\MARVIS.Domain.dll
+C:\Projects\MARVIS\src\Domain\obj\Debug\net8.0\refint\MARVIS.Domain.dll
+C:\Projects\MARVIS\src\Domain\obj\Debug\net8.0\MARVIS.Domain.pdb
+C:\Projects\MARVIS\src\Domain\obj\Debug\net8.0\ref\MARVIS.Domain.dll

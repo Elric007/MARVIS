@@ -1,0 +1,126 @@
+version: '3.8'
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: marvis-postgres
+    restart: always
+    environment:
+      POSTGRES_DB: marvis_db
+      POSTGRES_USER: marvis_user
+      POSTGRES_PASSWORD: marvis_password
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+
+  redis:
+    image: redis:7.2-alpine
+    container_name: marvis-redis
+    restart: always
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+
+  qdrant:
+    image: qdrant/qdrant:v1.9.0
+    container_name: marvis-qdrant
+    restart: always
+    ports:
+      - "6333:6333"
+      - "6334:6334"
+    volumes:
+      - qdrant_data:/qdrant/storage
+
+  ollama:
+    image: ollama/ollama:latest
+    container_name: marvis-ollama
+    restart: always
+    ports:
+      - "11434:11434"
+    volumes:
+      - ollama_data:/root/.ollama
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:24.0.5
+    container_name: marvis-keycloak
+    restart: always
+    environment:
+      KEYCLOAK_ADMIN: admin
+      KEYCLOAK_ADMIN_PASSWORD: admin
+    command: start-dev --import-realm
+    volumes:
+      - ./marvis-realm.json:/opt/keycloak/data/import/realm.json:ro
+    ports:
+      - "8080:8080"
+
+  docling-service:
+    build:
+      context: ./src/docling-service
+      dockerfile: Dockerfile
+    container_name: marvis-docling
+    restart: always
+    ports:
+      - "8000:8000"
+
+  api:
+    build:
+      context: ./src
+      dockerfile: API/Dockerfile
+    container_name: marvis-api
+    restart: always
+    environment:
+      - ConnectionStrings__DefaultConnection=Host=postgres;Database=marvis_db;Username=marvis_user;Password=marvis_password
+      - Redis__ConnectionString=redis:6379
+      - Qdrant__Url=http://qdrant:6333
+      - Ollama__Url=http://ollama:11434
+      - Docling__Url=http://docling-service:8000
+      - Keycloak__MetadataAddress=http://keycloak:8080/realms/marvis/.well-known/openid-configuration
+      - Keycloak__Authority=http://localhost/realms/marvis
+      - Keycloak__Audience=account
+      - ASPNETCORE_ENVIRONMENT=Development
+    ports:
+      - "5000:80"
+    depends_on:
+      - postgres
+      - redis
+      - qdrant
+      - ollama
+      - keycloak
+      - docling-service
+
+  frontend:
+    build:
+      context: ./src/frontend
+      dockerfile: Dockerfile
+    container_name: marvis-frontend
+    restart: always
+    environment:
+      - NEXT_PUBLIC_API_URL=http://localhost/api
+      - NEXT_PUBLIC_KEYCLOAK_URL=http://localhost
+      - NEXT_PUBLIC_KEYCLOAK_REALM=marvis
+      - NEXT_PUBLIC_KEYCLOAK_CLIENT_ID=marvis-client
+    ports:
+      - "3000:3000"
+    depends_on:
+      - api
+
+  nginx:
+    image: nginx:alpine
+    container_name: marvis-nginx
+    restart: always
+    ports:
+      - "80:80"
+    volumes:
+      - ./nginx.conf:/etc/nginx/nginx.conf:ro
+    depends_on:
+      - api
+      - frontend
+      - keycloak
+
+volumes:
+  postgres_data:
+  redis_data:
+  qdrant_data:
+  ollama_data:
