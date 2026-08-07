@@ -1,4 +1,5 @@
 using System;
+using System.Linq;
 using System.Text.Json;
 using System.Threading.Tasks;
 using MARVIS.Application.Common.Interfaces;
@@ -28,8 +29,19 @@ public class ToolSelectionNode : IAgentNode
             return state;
         }
 
+        // If this is a retry/subsequent iteration, immediately use the robust rule-based fallback selector
+        // to avoid infinite loops and save compute time on CPU-only local LLMs.
+        if (state.IterationCount > 1)
+        {
+            FallbackSelector(state);
+            state.StepDetails = $"Selected Tool (Fallback): {state.SelectedTool}";
+            return state;
+        }
+
         var systemPrompt = "You are a tool selection agent. Available tools:\n" +
-                           "1. SqlTool (Input: { \"query\": \"SELECT ...\" }) - Use to query LeaveBalances or Tickets in PostgreSQL.\n" +
+                           "1. SqlTool (Input: { \"query\": \"SELECT ...\" }) - Use to query LeaveBalances or Tickets in PostgreSQL. " +
+                           "IMPORTANT: PostgreSQL queries must use double quotes for case-sensitive table and column names (e.g., \"LeaveBalances\", \"UserId\", \"AnnualLeave\"). " +
+                           "Do not use SQL parameters or placeholders like :userId or @userId; inline the value directly (e.g., \"UserId\" = 'employee-id').\n" +
                            "2. ReportTool (Input: { \"reportType\": \"Leave\"|\"Ticket\"|\"Employee\", \"format\": \"Excel\" })\n" +
                            "3. KnowledgeTool (Input: { \"query\": \"search query string\" }) - Use for company policies or guides.\n" +
                            "4. ApiTool (Input: { \"url\": \"http...\", \"method\": \"GET\"|\"POST\" })\n" +
@@ -37,7 +49,9 @@ public class ToolSelectionNode : IAgentNode
 
         var prompt = $"User query: \"{state.UserQuery}\"\nIdentified Intent: {state.CurrentIntent}\n" +
                      $"Target user ID: {state.UserId}\n" +
-                     "Select the best tool. If calling SqlTool, you must query \"LeaveBalances\" (columns: UserId, AnnualLeave, MedicalLeave, ReplacementLeave) or \"Tickets\" or \"LeaveRequests\". " +
+                     "Select the best tool. If calling SqlTool, you must construct a valid PostgreSQL query. " +
+                     "Table names and column names must be double-quoted. " +
+                     "Example query to check leave balance for a user: SELECT \"AnnualLeave\", \"MedicalLeave\", \"ReplacementLeave\" FROM \"LeaveBalances\" WHERE \"UserId\" = '" + state.UserId + "'\n" +
                      "Make sure to filter by \"UserId\" = '" + state.UserId + "' where applicable.";
 
         var response = await _ollamaClient.GenerateCompletionAsync(prompt, systemPrompt);
@@ -52,7 +66,11 @@ public class ToolSelectionNode : IAgentNode
                     var mainPart = toolParts[0];
                     var inputParts = mainPart.Split(new[] { "INPUT:", "input:" }, StringSplitOptions.RemoveEmptyEntries);
                     
-                    state.SelectedTool = inputParts[0].Replace("|", "").Trim();
+                    var selectedToolText = inputParts[0].Replace("|", "").Trim();
+                    var knownTools = new[] { "SqlTool", "ReportTool", "KnowledgeTool", "ApiTool" };
+                    var matchedTool = knownTools.FirstOrDefault(t => selectedToolText.Contains(t, StringComparison.OrdinalIgnoreCase));
+                    
+                    state.SelectedTool = matchedTool ?? "None";
                     
                     if (inputParts.Length > 1)
                     {
@@ -67,6 +85,19 @@ public class ToolSelectionNode : IAgentNode
             }
         }
         else
+        {
+            state.SelectedTool = "None";
+        }
+
+        // Validate selected tool against identified intent for local LLM routing robustness.
+        // Fall back to rule-based selector if the model chose None or an incompatible tool.
+        var isValidToolForIntent = true;
+        if (state.CurrentIntent == "LeaveBalanceCheck" && state.SelectedTool != "SqlTool") isValidToolForIntent = false;
+        if (state.CurrentIntent == "LeaveApply" && state.SelectedTool != "SqlTool") isValidToolForIntent = false;
+        if (state.CurrentIntent == "TicketCreate" && state.SelectedTool != "SqlTool" && state.SelectedTool != "ApiTool") isValidToolForIntent = false;
+        if (state.CurrentIntent == "ReportGenerate" && state.SelectedTool != "ReportTool") isValidToolForIntent = false;
+
+        if (state.SelectedTool == "None" || !isValidToolForIntent)
         {
             FallbackSelector(state);
         }

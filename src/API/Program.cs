@@ -60,7 +60,10 @@ builder.Services.AddMediatR(cfg =>
 
 builder.Services.AddHttpClient();
 builder.Services.AddHttpClient<IVectorDbService, QdrantVectorDbService>();
-builder.Services.AddHttpClient<IOllamaClient, OllamaClient>();
+builder.Services.AddHttpClient<IOllamaClient, OllamaClient>(client =>
+{
+    client.Timeout = System.TimeSpan.FromSeconds(300);
+});
 builder.Services.AddHttpClient<IDoclingClient, DoclingClient>();
 
 builder.Services.AddSignalR();
@@ -121,17 +124,29 @@ app.UseAuthorization();
 
 app.UseStaticFiles();
 
-// Automigrate database on startup
+// Automigrate database on startup with retries
 using (var scope = app.Services.CreateScope())
 {
     var context = scope.ServiceProvider.GetRequiredService<MarvisDbContext>();
-    try
+    int retries = 5;
+    while (retries > 0)
     {
-        context.Database.EnsureCreated();
-    }
-    catch (System.Exception ex)
-    {
-        System.Console.WriteLine($"Database initialization failed: {ex.Message}");
+        try
+        {
+            context.Database.EnsureCreated();
+            System.Console.WriteLine("Database initialized successfully.");
+            break;
+        }
+        catch (System.Exception ex)
+        {
+            retries--;
+            System.Console.WriteLine($"Database initialization failed: {ex.Message}. Retries remaining: {retries}");
+            if (retries == 0)
+            {
+                throw;
+            }
+            System.Threading.Thread.Sleep(2000);
+        }
     }
 }
 

@@ -10,7 +10,7 @@ services:
       POSTGRES_USER: marvis_user
       POSTGRES_PASSWORD: marvis_password
     ports:
-      - "5432:5432"
+      - "5433:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
 
@@ -33,14 +33,14 @@ services:
     volumes:
       - qdrant_data:/qdrant/storage
 
-  ollama:
-    image: ollama/ollama:latest
-    container_name: marvis-ollama
-    restart: always
-    ports:
-      - "11434:11434"
-    volumes:
-      - ollama_data:/root/.ollama
+#   ollama:
+#     image: ollama/ollama:latest
+#     container_name: marvis-ollama
+#     restart: always
+#     ports:
+#       - "11434:11434"
+#     volumes:
+#       - ollama_data:/root/.ollama
 
   keycloak:
     image: quay.io/keycloak/keycloak:24.0.5
@@ -74,19 +74,22 @@ services:
       - ConnectionStrings__DefaultConnection=Host=postgres;Database=marvis_db;Username=marvis_user;Password=marvis_password
       - Redis__ConnectionString=redis:6379
       - Qdrant__Url=http://qdrant:6333
-      - Ollama__Url=http://ollama:11434
+      - Ollama__Url=http://host.docker.internal:11434
+      - Ollama__Model=qwen2.5:0.5b
       - Docling__Url=http://docling-service:8000
       - Keycloak__MetadataAddress=http://keycloak:8080/realms/marvis/.well-known/openid-configuration
       - Keycloak__Authority=http://localhost/realms/marvis
       - Keycloak__Audience=account
       - ASPNETCORE_ENVIRONMENT=Development
+      - ASPNETCORE_HTTP_PORTS=80
     ports:
       - "5000:80"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     depends_on:
       - postgres
       - redis
       - qdrant
-      - ollama
       - keycloak
       - docling-service
 
@@ -123,4 +126,4 @@ volumes:
   postgres_data:
   redis_data:
   qdrant_data:
-  ollama_data:
+#   ollama_data:

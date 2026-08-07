@@ -32,6 +32,24 @@ export default function ChatTab({ userRole }: ChatTabProps) {
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const apiBaseUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost/api';
 
+  const fetchMessages = async (targetId: string) => {
+    if (!targetId) return;
+    try {
+      const res = await fetch(`${apiBaseUrl}/conversations/${targetId}/messages`);
+      const body = await res.json();
+      if (body.success && body.data) {
+        setMessages(body.data.map((m: any) => ({
+          id: m.id,
+          role: m.role,
+          content: m.content,
+          agentState: m.agentStateUpdateJson ? JSON.parse(m.agentStateUpdateJson) : null
+        })));
+      }
+    } catch (err) {
+      console.error('Failed to fetch messages', err);
+    }
+  };
+
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages, agentState]);
@@ -66,20 +84,22 @@ export default function ChatTab({ userRole }: ChatTabProps) {
         if (data.success && data.data) {
           const id = data.data.id;
           setConversationId(id);
-          
-          if (connection) {
-            await connection.invoke('JoinConversation', id);
-          }
+          fetchMessages(id);
         }
       } catch (err) {
         console.error('Failed to init chat session', err);
       }
     };
 
-    if (connection) {
-      initChat();
+    initChat();
+  }, [apiBaseUrl, userRole]);
+
+  useEffect(() => {
+    if (connection && conversationId) {
+      connection.invoke('JoinConversation', conversationId)
+        .catch(err => console.error('Failed to join SignalR conversation group', err));
     }
-  }, [connection, apiBaseUrl, userRole]);
+  }, [connection, conversationId]);
 
   useEffect(() => {
     if (!connection || !conversationId) return;
@@ -97,32 +117,17 @@ export default function ChatTab({ userRole }: ChatTabProps) {
 
     connection.on('ReceiveToken', (data: any) => {
       if (data.conversationId === conversationId && data.token === '[DONE]') {
-        fetchMessages();
+        fetchMessages(conversationId);
         setAgentState(null);
         setIsLoading(false);
       }
     });
 
-    const fetchMessages = async () => {
-      const res = await fetch(`${apiBaseUrl}/conversations/${conversationId}/messages`);
-      const body = await res.json();
-      if (body.success && body.data) {
-        setMessages(body.data.map((m: any) => ({
-          id: m.id,
-          role: m.role,
-          content: m.content,
-          agentState: m.agentStateUpdateJson ? JSON.parse(m.agentStateUpdateJson) : null
-        })));
-      }
-    };
-
-    fetchMessages();
-
     return () => {
       connection.off('StateUpdate');
       connection.off('ReceiveToken');
     };
-  }, [connection, conversationId, apiBaseUrl]);
+  }, [connection, conversationId]);
 
   const handleSendMessage = async (text: string) => {
     if (!text.trim() || !conversationId || isLoading) return;
@@ -139,7 +144,7 @@ export default function ChatTab({ userRole }: ChatTabProps) {
     setMessages(prev => [...prev, { id: Date.now().toString(), role: 'user', content: text }]);
 
     try {
-      await fetch(`${apiBaseUrl}/conversations/${conversationId}/messages`, {
+      const res = await fetch(`${apiBaseUrl}/conversations/${conversationId}/messages`, {
         method: 'POST',
         headers: { 
           'Content-Type': 'application/json',
@@ -147,6 +152,17 @@ export default function ChatTab({ userRole }: ChatTabProps) {
         },
         body: JSON.stringify({ content: text })
       });
+
+      // Fallback in case SignalR is not connected:
+      if (!connection || connection.state !== signalR.HubConnectionState.Connected) {
+        if (res.ok) {
+          await fetchMessages(conversationId);
+        } else {
+          console.error('Failed to send message: HTTP status ', res.status);
+        }
+        setAgentState(null);
+        setIsLoading(false);
+      }
     } catch (err) {
       console.error(err);
       setAgentState(null);
